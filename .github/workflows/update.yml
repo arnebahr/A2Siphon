@@ -6,7 +6,7 @@ name: Update forecast
 
 on:
   schedule:
-    - cron: "15 */3 * * *"  # every 3 hours (00:15, 03:15, ... UTC); the weather models publish new runs every 6-12 h
+    - cron: "17 */3 * * *"  # every 3 hours (00:17, 03:17, ... UTC); the weather models publish new runs every 6-12 h
   workflow_dispatch:
   push:
     branches: [main]
@@ -62,7 +62,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # keep the raw inputs of one run a day (the 06:15 UTC one, which GitHub may start up to ~2 h late), so the repo grows ~0.4 MB/day, not 3 MB
+          # keep the raw inputs of one run a day (the 06:17 UTC one, which GitHub may start up to ~2 h late), so the repo grows ~0.4 MB/day, not 3 MB
           if [ "${{ github.event_name }}" = "schedule" ] && ! echo "06 07 08" | grep -qw "$(date -u +%H)"; then
             git clean -fdq update/archive
           fi
