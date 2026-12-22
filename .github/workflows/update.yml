@@ -1,0 +1,81 @@
+name: Update forecast
+
+# Reruns the siphon model on the latest weather ensemble and Fier flow, commits the new data.js
+# and the run's raw inputs (update/archive/), and deploys the page to GitHub Pages.
+# A push to main (e.g. a change to index.html) only redeploys the page.
+
+on:
+  schedule:
+    - cron: "30 6 * * *"    # 06:30 UTC, after the 00 UTC ensemble runs are out
+    - cron: "30 18 * * *"   # 18:30 UTC, after the 12 UTC runs
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      TZ: Europe/Paris
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        if: github.event_name != 'push'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: update/requirements.txt
+
+      # The trained models (~175 MB) are not in git. They are rebuilt on the first run
+      # (or when the model code or package versions change) and cached between runs.
+      - name: Restore trained models
+        if: github.event_name != 'push'
+        id: models
+        uses: actions/cache@v4
+        with:
+          path: update/data/siphon_models.pkl
+          key: models-${{ hashFiles('update/siphon_model.py', 'update/requirements.txt', 'update/data/*.csv') }}
+
+      - name: Run the forecast
+        if: github.event_name != 'push'
+        working-directory: update
+        run: |
+          pip install -r requirements.txt
+          python generate.py
+
+      - name: Commit new data
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.js update/archive
+          git commit -m "Forecast $(date +%Y-%m-%d\ %H:%M)" || echo "nothing to commit"
+          git push
+
+      - name: Build site
+        run: |
+          mkdir -p _site
+          cp index.html data.js _site/
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

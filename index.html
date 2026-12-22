@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A2 siphon forecast</title>
+<meta name="claude:search" content="A forecast page for a temporary cave siphon: the chance it is open on each of the next fourteen days, with confidence bands. It shows a cross-section of the flooded passage, recent and forecast weather from a multi-model ensemble, and the river flow with its forecast fan. Also known as a sump or siphon outlook, a caving conditions dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0d1417);--ink:light-dark(#13212b,#e3eaed);--soft:light-dark(#5b6870,#97a5ac);
+  --line:light-dark(#dfe4e7,#253239);--panel:light-dark(#f2f5f6,#141e22);
+  --cave:#0f2b35;--cave2:#163a46;--cave-ink:#e8f1f3;--cave-soft:#9fb8bf;
+  --water:light-dark(#1170a8,#4aa8e0);--water-band:light-dark(#1170a8,#4aa8e0);
+  --open:light-dark(#0b8f7d,#3cc7b1);--mid:light-dark(#c98a06,#f0b43a);--closed:light-dark(#cc3b30,#ff6b5e);
+  --temp:light-dark(#c2571a,#f08a4b);--snow:light-dark(#6a7f8c,#b9c8d1);--clim:light-dark(#aab4ba,#4c5a61)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px);font-weight:700}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:700;margin-bottom:8px}
+p{margin:0 0 10px;max-width:68ch}
+a{color:inherit}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--soft);font-size:17px}
+/* hero */
+#hero{background:var(--cave);color:var(--cave-ink)}
+#hero .lead{color:var(--cave-soft)}
+.top{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.status{display:inline-block;font-weight:600;font-size:15px;padding:4px 12px;border-radius:99px;margin-bottom:14px;background:var(--cave2);color:var(--cave-soft)}
+#headline{margin-bottom:14px}
+#sub{font-size:18px;color:var(--cave-ink);margin-bottom:6px}
+#meta{font-size:14px;color:var(--cave-soft)}
+#xsec{width:100%;height:auto;display:block}
+#xsec text{font:500 14px Barlow,system-ui,sans-serif;fill:var(--cave-soft)}
+#xsec .big{font:700 22px "Barlow Semi Condensed",system-ui,sans-serif;fill:#fff;paint-order:stroke;stroke:#0b1e25;stroke-width:5px}
+#xsec #wsub{fill:#fff;font-size:15px;paint-order:stroke;stroke:#0b1e25;stroke-width:4px}
+#water,#waterhi{transition:y .8s cubic-bezier(.3,.7,.2,1),height .8s cubic-bezier(.3,.7,.2,1)}
+@media (prefers-reduced-motion:reduce){#water,#waterhi{transition:none}}
+#days{margin-top:clamp(20px,3vw,36px)}
+.wk{font-size:19px;margin:14px 0 8px;color:var(--cave-ink)}
+.wk span{font:400 15px Barlow,system-ui,sans-serif;color:var(--cave-soft)}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.day.far{background:transparent;border:2px dashed #2f5866}
+.day.far[aria-pressed=true]{border-style:solid}
+.day{all:unset;box-sizing:border-box;cursor:pointer;background:var(--cave2);border-radius:12px;padding:12px 10px 12px;min-height:44px;display:flex;flex-direction:column;gap:4px;border:2px solid transparent}
+.day:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.day[aria-pressed=true]{border-color:#fff;background:#1d4a58}
+.day .dn{font-size:14px;color:var(--cave-soft)}
+.day .pc{font:700 clamp(26px,3vw,34px)/1 "Barlow Semi Condensed",system-ui,sans-serif}
+.day .vd{font-size:14px;font-weight:600}
+.track{position:relative;height:8px;border-radius:4px;background:#0a1f27;margin:4px 0 2px}
+.track i{position:absolute;top:0;bottom:0;border-radius:4px;opacity:.55}
+.track b{position:absolute;top:-3px;width:4px;height:14px;border-radius:2px;margin-left:-2px;background:#fff}
+.rng{font-size:13px;color:var(--cave-soft)}
+.warn{margin-top:18px;font-size:15px;color:var(--cave-soft)}
+.warn strong{color:var(--cave-ink)}
+/* honest quality box */
+.qbox{margin-top:22px;border:2px solid var(--mid);border-radius:14px;padding:16px 18px 12px;background:rgb(0 0 0 / .18)}
+.qbox h2{font-size:clamp(22px,2.6vw,28px);color:#fff;margin-bottom:4px}
+.qbox h2 span{color:var(--mid)}
+.qbox .ql{font-size:15px;color:var(--cave-soft);margin-bottom:12px}
+.qgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;margin-bottom:10px}
+.qt .v{font:700 clamp(28px,3.2vw,36px)/1 "Barlow Semi Condensed",system-ui,sans-serif;color:#fff}
+.qt .k{font-size:14px;color:var(--cave-soft);line-height:1.35;margin-top:3px}
+.qt .k strong{color:var(--cave-ink);font-weight:600}
+.qbox .qf{font-size:14px;color:var(--cave-soft);margin:0 0 4px}
+.qbox .qf strong{color:var(--cave-ink)}
+.day .rel{font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--cave-soft)}
+.day.far .rel{color:var(--mid)}
+.bar.ref .t i{background:var(--soft)}
+.bar.ref{color:var(--soft)}
+/* sections */
+.sec h2+p{margin-bottom:18px}
+.figs{display:flex;flex-wrap:wrap;gap:12px 40px;margin:6px 0 18px}
+.fig .v{font:700 clamp(28px,3.4vw,40px)/1.05 "Barlow Semi Condensed",system-ui,sans-serif}
+.fig .v small{font-size:.55em;font-weight:600;margin-left:3px}
+.fig .k{font-size:14px;color:var(--soft)}
+.chart{position:relative;margin-bottom:6px}
+.chart svg{width:100%;display:block;touch-action:pan-y}
+.chart h3{font-size:19px;margin:14px 0 4px}
+.note{font-size:14px;color:var(--soft);margin:2px 0 14px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--soft);margin:2px 0 6px}
+.key span::before{content:"";display:inline-block;width:18px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c);opacity:var(--o,1)}
+.key span.ln::before{height:3px;vertical-align:3px}
+.key span.dot::before{width:10px;height:10px;border-radius:50%;background:transparent;border:2px solid var(--ink);opacity:.8}
+.tip{position:absolute;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.4;box-shadow:0 6px 24px rgb(0 0 0 / .14);display:none;max-width:250px;z-index:2}
+.tip div:first-child{font-weight:600;margin-bottom:2px}
+svg .grid{stroke:var(--line);stroke-width:1}
+svg .ax{fill:var(--soft);font:13px Barlow,system-ui,sans-serif}
+svg .axd{fill:var(--soft);font:13px Barlow,system-ui,sans-serif}
+svg .now{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:3 4;opacity:.6}
+svg .nowt{fill:var(--ink);font:600 13px Barlow,system-ui,sans-serif;opacity:.75;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.alt svg .nowt{stroke:var(--panel)}
+svg .guide{stroke:var(--ink);stroke-width:1;opacity:.35}
+svg .brush{fill:var(--water);opacity:.15;stroke:var(--water)}
+.chart svg{cursor:crosshair}
+.zr{position:absolute;right:8px;top:6px;z-index:3;font:600 14px Barlow,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:36px;cursor:pointer}
+.zr:focus-visible{outline:3px solid var(--water)}
+.chart h3+.key+svg,.chart h3+svg{margin-top:0}
+.hint{font-size:14px;color:var(--soft);margin:-4px 0 10px}
+svg .fcbg{fill:var(--panel)}
+.alt{background:var(--panel)}
+.alt svg .fcbg{fill:var(--bg)}
+/* reliability */
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
+.bars{display:grid;gap:8px;margin-top:8px}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.6em;gap:10px;align-items:center;font-size:15px}
+.bar .t{position:relative;height:20px;background:var(--line);border-radius:6px;overflow:hidden}
+.bar .t i{position:absolute;top:0;bottom:0;left:0;background:var(--water)}
+.bar b{text-align:right}
+ul.how{padding-left:1.1em;margin:8px 0}
+ul.how li{margin-bottom:8px}
+footer{background:var(--cave);color:var(--cave-soft);font-size:14px}
+footer a{color:var(--cave-ink)}
+footer p{max-width:none}
+@media(max-width:860px){.top,.cols{grid-template-columns:minmax(0,1fr)}#xsec{max-width:520px;margin:0 auto}}
+@media(max-width:700px){.days{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:42%;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}.day{scroll-snap-align:start}}
+</style>
+</head>
+<body>
+
+<header id="hero" class="band">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <span class="status">Tanne à Paccot (A2) · siphon at −100 m · Plateau des Glières</span>
+    <h1 id="headline">Siphon forecast</h1>
+    <p id="sub">Loading the forecast…</p>
+    <p id="meta"></p>
+    <div class="qbox" id="qbox" aria-labelledby="qh">
+     <h2 id="qh">How good is this forecast? <span>Only moderately.</span></h2>
+     <p class="ql">Checked against 15 months of measured siphon levels. If these numbers look unimpressive, that's because they are.</p>
+     <div class="qgrid" id="qgrid"></div>
+     <p class="qf" id="qfoot"></p>
+    </div>
+   </div>
+   <svg id="xsec" viewBox="0 0 600 440" role="img" aria-label="Cross-section of the siphon to scale, with the expected water level for the selected day">
+    <defs>
+     <linearGradient id="rockg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4f56"/><stop offset="1" stop-color="#22343b"/></linearGradient>
+     <linearGradient id="voidg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1e25"/><stop offset="1" stop-color="#081419"/></linearGradient>
+     <linearGradient id="waterg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fa9df"/><stop offset="1" stop-color="#0d4f7a"/></linearGradient>
+     <!-- y(h) = 392 - 38 h  (h in metres above the low point, about -98 m) -->
+     <path id="cavep" d="M60 0 L60 378 Q60 392 74 392 L330 392 L470 88 L500 88 L500 50 L432 50 L298 350 L150 350 L150 0 Z"/>
+     <clipPath id="cavec"><use href="#cavep"/></clipPath>
+    </defs>
+    <rect width="600" height="440" fill="url(#rockg)"/>
+    <g stroke="#4a6169" stroke-width="2" fill="none" opacity=".5">
+     <path d="M150 140 C260 128 380 150 500 134"/><path d="M150 250 C250 238 330 262 420 246"/><path d="M0 420 C180 408 360 426 600 412"/><path d="M0 190 C20 186 40 192 60 188"/>
+    </g>
+    <rect x="500" y="0" width="92" height="440" fill="url(#voidg)"/>
+    <use href="#cavep" fill="url(#voidg)"/>
+    <g clip-path="url(#cavec)">
+     <rect id="waterhi" x="0" y="392" width="600" height="60" fill="#3fa9df" opacity=".28"/>
+     <rect id="water" x="0" y="380" width="600" height="60" fill="url(#waterg)"/>
+    </g>
+    <path id="spill" d="M500 89 C512 92 516 110 518 140 L522 440" fill="none" stroke="#3fa9df" stroke-width="5" opacity="0" stroke-linecap="round"/>
+    <use href="#cavep" fill="none" stroke="#6f8a93" stroke-width="3"/>
+    <path d="M500 0 L500 50 M592 0 L592 440 M500 88 L500 440" stroke="#6f8a93" stroke-width="3" fill="none"/>
+    <g font-size="13">
+     <line x1="40" x2="500" y1="88" y2="88" stroke="#fff" stroke-dasharray="5 5" opacity=".55"/>
+     <line x1="40" x2="300" y1="350" y2="350" stroke="#fff" stroke-dasharray="5 5" opacity=".55"/>
+     <g id="scale" text-anchor="end"><text x="34" y="396">0</text><text x="34" y="320">2</text><text x="34" y="244">4</text><text x="34" y="168">6</text><text x="34" y="92">8 m</text></g>
+     <text x="160" y="80" style="fill:#fff">8 m: overflow into the Grand Puits</text>
+     <text x="160" y="342" style="fill:#fff">1.10 m: passage roof</text>
+     <text x="66" y="22">Puits de la</text><text x="66" y="40">Gourde (P21)</text>
+     <text x="586" y="22" text-anchor="end">Grand</text><text x="586" y="40" text-anchor="end">Puits</text><text x="586" y="58" text-anchor="end">(P73)</text>
+     <text x="196" y="412">low passage</text>
+     <text x="66" y="434">−98 m</text>
+    </g>
+    <text id="wlab" class="big" x="300" y="300" text-anchor="middle"></text>
+    <text id="wsub" x="300" y="322" text-anchor="middle"></text>
+   </svg>
+  </div>
+  <div id="days" role="group" aria-label="Choose a day">
+   <h3 class="wk">This week <span>· best in the first 2–3 days, getting weaker towards day 7</span></h3><div class="days" id="w1"></div>
+   <h3 class="wk">Next week <span>· <strong style="color:var(--mid)">not reliable</strong>: in the check, week 2 was no better than guessing from the calendar</span></h3><div class="days" id="w2"></div>
+  </div>
+  <p class="warn"><strong>Use this to plan a trip. It can't tell you the siphon is safe.</strong> The siphon can flood within 3–4 hours of rain starting and then stays closed for at least 2–3 days. Thunderstorms are poorly forecast. If rain or snowmelt is possible, don't go beyond the siphon.</p>
+ </div>
+</header>
+
+<section id="siphon" class="band sec">
+ <div class="wrap">
+  <h2>Chance the siphon is open</h2>
+  <p class="lead" id="siphonLead">Last two weeks estimated from the observed weather and river; next two weeks forecast from up to 143 weather scenarios.</p>
+  <div class="key"><span style="--c:var(--water);--o:.2">80 % band</span><span style="--c:var(--water);--o:.4">middle 50 %</span><span class="ln" style="--c:var(--water)">expected chance</span></div>
+  <p class="hint">Hover or tap for details. Drag across a chart to zoom in (pinch or Ctrl + scroll also work); double-click or "Reset zoom" to go back.</p>
+  <div class="chart" id="cSiphon"><svg style="height:300px"></svg><div class="tip"></div></div>
+  <div class="chart" id="cHeight"><h3>Highest water level of the day (m above the low point)</h3>
+   <div class="key"><span style="--c:var(--water);--o:.2">5–95 % band</span><span style="--c:var(--water);--o:.4">middle 50 %</span><span class="ln" style="--c:var(--water)">median</span><span class="ln" style="--c:var(--closed)">1.10 m passage roof</span><span class="ln" style="--c:var(--soft)">8 m overflow (maximum)</span></div>
+   <svg style="height:260px"></svg><div class="tip"></div></div>
+  <p class="note"><strong>The bands are not error bars.</strong> They show how much the weather scenarios and model variants disagree. The model's own error comes on top: it is wrong on about 1 day in 5 even with perfect weather (see the box at the top). "Open" means the water stays below the 1.10 m passage roof for the whole day. The bands combine weather uncertainty (ensemble members: 143 in week 1, 103 in week 2) and model uncertainty (20 model variants).</p>
+  <div class="chart" id="cMonths"><h3>Chance it is open, by month</h3>
+   <div class="key"><span style="--c:var(--water);--o:.55">average, 2000–2026 (estimated)</span><span class="ln" style="--c:var(--ink);--o:.55">wet year to dry year (10–90 %)</span><span class="dot">measured 2012–13</span></div>
+   <svg style="height:250px"></svg><div class="tip"></div></div>
+  <p class="note" id="monthsNote"></p>
+ </div>
+</section>
+
+<section id="weather" class="band sec alt">
+ <div class="wrap">
+  <h2>Weather at the Col des Glières</h2>
+  <p class="lead">Last 31 days as observed, then the next two weeks from the ECMWF, GFS and GEM ensembles (plus ICON for the first week).</p>
+  <div class="figs" id="wFigs"></div>
+  <p class="hint">The three charts zoom together: drag across any of them.</p>
+  <div class="chart" id="cRain"><h3>Rain and snow (mm of water per day)</h3>
+   <div class="key"><span style="--c:var(--water)">observed</span><span style="--c:var(--water);--o:.45">forecast median</span><span style="--c:var(--ink);--o:.55" class="ln">10–90 % of scenarios</span></div>
+   <svg style="height:230px"></svg><div class="tip"></div></div>
+  <div class="chart" id="cTemp"><h3>Temperature (°C)</h3>
+   <div class="key"><span style="--c:var(--temp);--o:.35">daily min to max (observed)</span><span style="--c:var(--temp);--o:.2">forecast 80 % band</span><span style="--c:var(--temp);--o:.4">middle 50 %</span><span class="ln" style="--c:var(--temp)">median</span></div>
+   <svg style="height:230px"></svg><div class="tip"></div></div>
+  <div class="chart" id="cSnow"><h3>Snow on the ground and new snow (cm)</h3>
+   <div class="key"><span class="ln" style="--c:var(--snow)">snow depth (dashed: forecast median)</span><span style="--c:var(--snow);--o:.3">forecast 80 % / 50 % band</span><span style="--c:var(--water);--o:.55">new snow per day</span></div>
+   <svg style="height:200px"></svg><div class="tip"></div></div>
+  <p class="note">Above freezing, snow melts and feeds the siphon: warm spells after snowfall raise the water even without rain. The ensembles' own snow depth is far too low for this site, so the forecast starts from today's measured depth and adds each scenario's gains (new snow) and losses (melt). The siphon model does not use this outlook: it uses today's snow pack and the forecast temperatures.</p>
+ </div>
+</section>
+
+<section id="river" class="band sec">
+ <div class="wrap">
+  <h2>The Fier at Dingy-Saint-Clair</h2>
+  <p class="lead" id="riverLead">The river drains the whole plateau. In 2012–13, "above the mark" and "siphon flooded" matched on 85 % of days.</p>
+  <div class="figs" id="rFigs"></div>
+  <div class="key"><span class="ln" style="--c:var(--water)">measured daily flow</span><span style="--c:var(--water);--o:.2">forecast 80 % band</span><span style="--c:var(--water);--o:.4">middle 50 %</span><span style="--c:var(--clim);--o:.45">normal for the date (10–90 %, since 2000)</span><span class="ln" style="--c:var(--closed)">siphon mark</span></div>
+  <div class="chart" id="cRiver"><svg style="height:320px"></svg><div class="tip"></div></div>
+  <p class="note">Daily mean flow in m³/s, log scale. Measured values are provisional gauge data. The river forecast uses weather averaged over five points across the catchment (Glières, Grand-Bornand, La Clusaz, Manigod, Thônes). That cuts the typical error three days ahead from about 20 % to 17 % compared with the Col alone. The siphon chance above does not use this river forecast (see <a href="#trust">How it works</a>).</p>
+ </div>
+</section>
+
+<section id="trust" class="band sec alt">
+ <div class="wrap cols">
+  <div>
+   <h2>How often it was right (the details)</h2>
+   <p>Checked against the real water level in the siphon, recorded every minute by a pressure logger (luirographe) from February 2012 to June 2013. That period was left out of the training. Share of days predicted correctly, between two extremes: <strong>no weather forecast at all</strong> (light) and a <strong>perfect forecast</strong> (dark). A real forecast lands in between: near the dark end for the first days, sliding towards the light end in week 2.</p>
+   <div class="bars" id="skill"></div>
+   <p id="hskill" class="note" style="margin-top:12px"></p>
+   <p class="note">Grey bars: simple guesses to beat. "Month guess" says open whenever the siphon was open on most days of that calendar month in 2012–13; it is measured on the same data, so it flatters itself a little. Old ensemble forecasts aren't archived, so the full chain can't be scored directly. The "range" of each number (resampling whole months) is about ±5 points: with one 15-month record and 22 floods, we cannot pin it down better.</p>
+   <p class="note">It goes wrong most often with sudden floods from thunderstorms or rain on snow that the forecast missed, and with the exact day the siphon drains again (from full, it needs several dry days to drop below the passage roof: roughly four or five going by the 2012–13 record, but the drain rates scatter a lot, and a little rain stretches this).</p>
+  </div>
+  <div>
+   <h2>How it works</h2>
+   <ul class="how">
+    <li>The river forecast is trained on 27 years (2000–2026) of daily weather (Open-Meteo archive) and Fier flow (Hub'Eau). It uses weather averaged over five points in the catchment. It is shown for reference only: the siphon chance does not use it, so the two charts can disagree a little.</li>
+    <li>The siphon chance comes from a separate model. Its inputs are the weather at the Col des Glières (observed, then each forecast scenario), the snow pack, the time of year, and the Fier flow measured up to yesterday. It is trained to predict whether the Fier will be below 8 m³/s on the target day, so it carries its own built-in river forecast. Adding the catchment-average weather or the separate river forecast didn't improve it in our tests. The 449 days of measured siphon level then turn this into a chance for the siphon itself, which fills faster than the river and drains more slowly.</li>
+    <li>Each weather scenario (ensemble member; 143 in week 1, 103 in week 2 when ICON ends) runs through 20 model variants, each refit on resampled years. The bands show where 80 % and 50 % of the results fall.</li>
+    <li>Tried and dropped: training from 1950 instead of 2000, look-back windows from 3 to 90 days, and a physical reservoir model of the siphon. None of them improved the open/closed forecast in a way a real forecast could use. The details are in the PDF report.</li>
+   </ul>
+   <p class="note">Siphon data: V. Sordel and L. Morel, "Un siphon-phon font tourner en rond les explorations", in <em>L'exploration de la Tanne à Paccot 1950–2026</em>, Clan Spéléo des Troglodytes, pp. 40–47.</p>
+  </div>
+ </div>
+</section>
+
+<section id="record" class="band sec">
+ <div class="wrap">
+  <h2>What the logger saw in 2012–2013</h2>
+  <p class="lead">Highest water level of each day in the siphon, read off the luirographe chart in the club report. The level never goes above about 8 m: there the water spills through the window into the Grand Puits. Below 1.10 m the low passage is open. The gap in October 2012 is when the logger was swapped.</p>
+  <div class="chart" id="cRecord"><svg style="height:260px"></svg><div class="tip"></div></div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p id="foot"></p>
+  <p>Data: weather © <a href="https://open-meteo.com">Open-Meteo</a> (ECMWF, DWD ICON, NOAA GFS, ECCC GEM, ERA5; CC BY 4.0) · river flow © <a href="https://hubeau.eaufrance.fr">Hub'Eau / Hydroportail</a>, station V1214010. To update, run <code>update/generate.py</code> (see README).</p>
+ </div>
+</footer>
+
+<script src="data.js"></script>
+<script>
+{
+const D = window.A2;
+const NS = "http://www.w3.org/2000/svg";
+const HOUR = 3600e3, DAY = 24 * HOUR;
+const $ = id => document.getElementById(id);
+const day = s => Date.parse(s + "T12:00:00Z");
+const fmtD = (t, o) => new Date(t).toLocaleDateString("en-GB", { timeZone: "UTC", ...o });
+const dShort = t => fmtD(t, { weekday: "short", day: "numeric", month: "short" });
+const pct = p => p == null ? "–" : Math.round(100 * p) + " %";
+const num = (v, d = 1) => v == null ? "–" : (+v).toFixed(d);
+const col = p => p >= .65 ? "var(--open)" : p >= .35 ? "var(--mid)" : "var(--closed)";
+const verdict = p => p >= .65 ? "Likely open" : p >= .35 ? "Uncertain" : "Likely closed";
+function el(tag, a, parent) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; }
+
+if (!D) {
+  $("sub").textContent = "No forecast data found. Run update/generate.py to create data.js.";
+} else {
+
+/* ------------------------------------------------ generic chart */
+const groups = {};
+let clipN = 0;
+/* y range for a zoomed view: fit the values visible in [v0, v1] (o.yv = [[x, y], ...]) */
+function fitY(o, v0, v1) {
+  const vs = o.yv.filter(p => p[1] != null && isFinite(p[1]) && p[0] >= v0 - 12 * HOUR && p[0] <= v1 + 12 * HOUR).map(p => p[1]);
+  if (!vs.length) return null;
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (o.yFloor != null) lo = Math.min(lo, o.yFloor);
+  const [cl0, cl1] = o.yClamp || [-Infinity, Infinity];
+  if (o.log) {
+    lo = Math.max(cl0, lo / 1.2); hi = Math.min(cl1, hi * 1.2);
+    if (hi / lo < 1.5) { const c = Math.sqrt(hi * lo); lo = c / 1.25; hi = c * 1.25; }
+    let t = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].filter(v => v >= lo && v <= hi);
+    if (t.length < 3) t = [0.2, 0.3, 0.5, 0.7, 1, 1.5, 2, 3, 5, 7, 10, 15, 20, 30, 50, 70, 100, 150, 200, 300, 500].filter(v => v >= lo && v <= hi);
+    return [lo, hi, t];
+  }
+  const minSpan = o.yMinSpan || 1e-9;
+  if (hi - lo < minSpan) { const c = (hi + lo) / 2; lo = c - minSpan / 2; hi = c + minSpan / 2; }
+  const pad = (hi - lo) * 0.08;
+  if (o.yFloor == null || lo > o.yFloor) lo -= pad;
+  hi += pad;
+  lo = Math.max(cl0, lo); hi = Math.min(cl1, hi);
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(v => v >= raw);
+  const t = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) t.push(+v.toFixed(6));
+  return [lo, hi, t];
+}
+function chart(box, o) {
+  const svg = box.querySelector("svg"), tip = box.querySelector(".tip");
+  const g = o.group ? (groups[o.group] ??= { view: null, draws: [] }) : { view: null, draws: [] };
+  const reset = document.createElement("button");
+  reset.className = "zr"; reset.type = "button"; reset.textContent = "Reset zoom"; reset.hidden = true;
+  box.appendChild(reset);
+  const clipId = "clip" + (++clipN);
+  let S = null, full0 = o.x0, full1 = o.x1;
+  function view() {
+    if (!g.view) return [full0, full1];
+    let [a, b] = g.view;
+    const span = Math.max(b - a, 1.5 * DAY);
+    a = Math.max(full0, Math.min(a, full1 - span));
+    return [a, Math.min(full1, a + span)];
+  }
+  function draw() {
+    const W = svg.clientWidth, H = svg.clientHeight;
+    if (!W) return;
+    if (o.pastDays) full0 = Math.max(o.xMin, day(D.today) - o.pastDays(W) * DAY - 12 * HOUR);   // shorter history on narrow screens
+    const [v0, v1] = view();
+    svg.replaceChildren(); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const m = { l: 46, r: 14, t: 12, b: 28 };
+    let y0 = o.y0, y1 = o.y1, yt = o.ticks;
+    if (g.view && o.yv) { const r = fitY(o, v0, v1); if (r) [y0, y1, yt] = r; }   // zoomed: fit the y axis to what is visible
+    const X = t => m.l + (t - v0) / (v1 - v0) * (W - m.l - m.r);
+    const f = v => o.log ? Math.log(Math.max(v, y0)) : v;
+    const Y = v => H - m.b - (f(Math.min(Math.max(v, y0), y1)) - f(y0)) / (f(y1) - f(y0)) * (H - m.t - m.b);
+    const cp = el("clipPath", { id: clipId }, el("defs", {}, svg));
+    el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H }, cp);
+    S = { X, Y, W, H, m, svg, v0, v1, y0, y1 };
+    for (const v of yt) {
+      const y = Y(v);
+      el("line", { x1: m.l, x2: W - m.r, y1: y, y2: y, class: "grid" }, svg);
+      el("text", { x: m.l - 7, y: y + 4, class: "ax", "text-anchor": "end" }, svg).textContent = o.fmt ? o.fmt(v) : v;
+    }
+    const pxDay = X(v0 + DAY) - X(v0);
+    const step = [1, 2, 3, 7, 14, 30.44, 61, 91.3].find(s => s * pxDay >= 58) || 182.6;
+    const first = Math.ceil((v0 - 12 * HOUR) / DAY) * DAY + 12 * HOUR;
+    const todayT = day(D.today);
+    if (step < 30) {
+      for (let t = first; t <= v1; t += DAY) {
+        const k = Math.round((t - todayT) / DAY);
+        if (((k % step) + step) % step) continue;
+        el("text", { x: X(t), y: H - 8, class: "axd", "text-anchor": "middle" }, svg).textContent = fmtD(t, { day: "numeric", month: "short" });
+      }
+    } else {                                                   // month labels for long ranges
+      const dm = Math.round(step / 30.44), d0 = new Date(v0);
+      for (let mo = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 1)); +mo <= v1; mo = new Date(Date.UTC(mo.getUTCFullYear(), mo.getUTCMonth() + dm, 1)))
+        el("text", { x: X(+mo), y: H - 8, class: "axd", "text-anchor": "middle" }, svg).textContent = fmtD(+mo, { month: "short", year: "2-digit" });
+    }
+    const plot = el("g", { "clip-path": `url(#${clipId})` }, svg);
+    S.svg = plot;
+    if (o.fcFrom) el("rect", { x: X(o.fcFrom), y: m.t, width: Math.max(0, X(full1) - X(o.fcFrom)), height: H - m.t - m.b, class: "fcbg" }, plot);
+    for (const L of o.layers) L(S);
+    const xn = X(todayT - 12 * HOUR);
+    if (!o.noNow) el("line", { x1: xn, x2: xn, y1: m.t, y2: H - m.b, class: "now" }, plot);
+    if (!o.noToday) el("text", { x: xn + 5, y: m.t + 13, class: "nowt" }, plot).textContent = "Today";
+    S.guide = el("line", { x1: 0, x2: 0, y1: m.t, y2: H - m.b, class: "guide", visibility: "hidden" }, svg);
+    S.brush = el("rect", { y: m.t, height: H - m.t - m.b, class: "brush", visibility: "hidden" }, svg);
+    reset.hidden = !g.view;
+  }
+  g.draws.push(draw);
+  const setView = v => { g.view = v; g.draws.forEach(d => d()); };
+  const tAt = x => S.v0 + (x - S.m.l) / (S.W - S.m.l - S.m.r) * (S.v1 - S.v0);
+  const xOf = e => e.clientX - svg.getBoundingClientRect().left;
+
+  function showTip(x) {
+    const t = tAt(x);
+    let best = null, bd = Infinity;
+    for (const c of o.hover) { if (c < S.v0 || c > S.v1) continue; const d = Math.abs(c - t); if (d < bd) { bd = d; best = c; } }
+    const lines = best == null ? null : o.tip(best);
+    if (!lines) { leave(); return; }
+    tip.replaceChildren(...lines.map(s => { const d = document.createElement("div"); d.textContent = s; return d; }));
+    tip.style.display = "block";
+    const gx = S.X(best);
+    S.guide.setAttribute("x1", gx); S.guide.setAttribute("x2", gx); S.guide.setAttribute("visibility", "visible");
+    const left = gx + 14 + tip.offsetWidth > S.W ? gx - 14 - tip.offsetWidth : gx + 14;
+    tip.style.left = Math.max(0, left) + "px"; tip.style.top = (svg.offsetTop + 8) + "px";
+  }
+  function leave() { tip.style.display = "none"; if (S?.guide) S.guide.setAttribute("visibility", "hidden"); }
+
+  // zoom: drag across to select a range, pinch with two fingers, Ctrl/pinch + wheel; double-click or button resets
+  const pts = new Map();
+  let drag = null, pinch = null;
+  svg.addEventListener("pointerdown", e => {
+    if (!S) return;
+    pts.set(e.pointerId, xOf(e));
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinch = { d: Math.abs(a - b) || 1, c: tAt((a + b) / 2), v: [S.v0, S.v1] }; drag = null;
+      S.brush.setAttribute("visibility", "hidden");
+    } else { drag = { x: xOf(e) }; showTip(xOf(e)); }
+    svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!S) return;
+    const x = xOf(e);
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, x);
+    if (pinch && pts.size === 2) {
+      const [a, b] = [...pts.values()], k = pinch.d / (Math.abs(a - b) || 1);
+      const span = (pinch.v[1] - pinch.v[0]) * k;
+      setView([pinch.c - span / 2, pinch.c + span / 2]);
+      return;
+    }
+    if (drag && Math.abs(x - drag.x) > 6) {
+      leave();
+      const lo = Math.max(S.m.l, Math.min(x, drag.x)), hi = Math.min(S.W - S.m.r, Math.max(x, drag.x));
+      S.brush.setAttribute("x", lo); S.brush.setAttribute("width", hi - lo); S.brush.setAttribute("visibility", "visible");
+      return;
+    }
+    if (!drag) showTip(x);
+  });
+  const end = e => {
+    pts.delete(e.pointerId);
+    if (pinch) { if (pts.size < 2) pinch = null; drag = null; return; }
+    if (drag && S) {
+      const x = xOf(e);
+      if (Math.abs(x - drag.x) > 10) { const a = tAt(Math.min(x, drag.x)), b = tAt(Math.max(x, drag.x)); setView([a, b]); }
+      S.brush?.setAttribute("visibility", "hidden");
+    }
+    drag = null;
+  };
+  svg.addEventListener("pointerup", end);
+  svg.addEventListener("pointercancel", end);
+  svg.addEventListener("pointerleave", e => { if (!drag) leave(); });
+  svg.addEventListener("wheel", e => {
+    if (!S || !(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const c = tAt(xOf(e)), k = Math.exp(e.deltaY * 0.01);
+    setView([c - (c - S.v0) * k, c + (S.v1 - c) * k]);
+  }, { passive: false });
+  svg.addEventListener("dblclick", () => setView(null));
+  reset.addEventListener("click", () => setView(null));
+  const ro = new ResizeObserver(draw); ro.observe(svg);
+}
+const area = (pts, cls, style) => S => {
+  if (!pts.length) return;
+  const up = pts.map(p => `${S.X(p.x)},${S.Y(p.hi)}`), dn = pts.slice().reverse().map(p => `${S.X(p.x)},${S.Y(p.lo)}`);
+  el("path", { d: "M" + up.join("L") + "L" + dn.join("L") + "Z", style }, S.svg);
+};
+const line = (pts, style) => S => {
+  const segs = []; let cur = [];
+  for (const p of pts) { if (p.y == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push(`${S.X(p.x)},${S.Y(p.y)}`); }
+  if (cur.length) segs.push(cur);
+  for (const s of segs) el("path", { d: "M" + s.join("L"), fill: "none", style }, S.svg);
+};
+const dots = (pts, r, fill) => S => pts.forEach(p => p.y != null && el("circle", { cx: S.X(p.x), cy: S.Y(p.y), r, style: `fill:${typeof fill === "function" ? fill(p) : fill};stroke:var(--bg);stroke-width:2` }, S.svg));
+const hline = (v, style, label) => S => {
+  if (v < S.y0 || v > S.y1) return;
+  const y = S.Y(v);
+  el("line", { x1: S.m.l, x2: S.W - S.m.r, y1: y, y2: y, style }, S.svg);
+  if (label) { const t = el("text", { x: S.m.l + 8, y: y - 6, class: "nowt", style: "opacity:1;" + (label.style || "") }, S.svg); t.textContent = label.text; }
+};
+const label = (x, text, anchor) => S => { el("text", { x: S.X(x), y: S.m.t + 13, class: "ax", "text-anchor": anchor || "start" }, S.svg).textContent = text; };
+
+/* ------------------------------------------------ hero */
+const fc = D.siphon.fc, past = D.siphon.past;
+const todayT = day(D.today);
+const today = fc[0];
+const best = fc.reduce((a, b) => b.p > a.p ? b : a, fc[0]);
+const firstOpen = fc.find(r => r.p >= .5);
+$("headline").textContent = today.p >= .65 ? "The siphon is probably open today"
+  : today.p >= .35 ? "Today is a toss-up at the siphon" : "The siphon is probably flooded today";
+let sub = `${pct(today.p)} chance it is open today (80 % band ${pct(today.lo)}–${pct(today.hi)}). `;
+if (best !== today) sub += `Best chance in the next two weeks: ${dShort(day(best.d))}, ${pct(best.p)}${fc.indexOf(best) >= 7 ? " (week 2: not reliable)" : ""}.`;
+else sub += "This is the best day of the coming two weeks.";
+$("sub").textContent = sub;
+const lastQ = D.river.past[D.river.past.length - 1];
+$("meta").textContent = `Forecast issued ${D.issued} (Paris time) · Fier yesterday ${num(lastQ.q)} m³/s, siphon mark ${D.cutoff} m³/s · ${D.members} weather scenarios`;
+
+const water = $("water"), waterhi = $("waterhi"), wlab = $("wlab"), wsub = $("wsub"), spill = $("spill");
+const yOf = h => 392 - 38 * Math.min(Math.max(h, 0), 8.2);
+function setWater(r) {
+  const y = yOf(r.h50), yh = yOf(r.hhi);
+  water.setAttribute("y", y); water.setAttribute("height", 440 - y);
+  waterhi.setAttribute("y", yh); waterhi.setAttribute("height", 440 - yh);
+  spill.setAttribute("opacity", r.h50 >= 7.8 ? .9 : r.hhi >= 7.8 ? .35 : 0);
+  wlab.textContent = verdict(r.p);
+  wsub.textContent = `water ≈ ${num(r.h50)} m (could be ${num(r.hlo)}–${num(r.hhi)} m)`;
+  const ty = r.h50 < 1.1 ? 250 : Math.max(120, Math.min(y + 34, 300));
+  wlab.setAttribute("y", ty); wsub.setAttribute("y", ty + 22);
+}
+const daysBox = $("days");
+const card = (r, i) => {
+  const t = day(r.d);
+  return `<button class="day${i >= 7 ? " far" : ""}" id="day${i}" data-i="${i}" aria-pressed="${i === 0}">
+    <span class="dn">${i === 0 ? "Today" : fmtD(t, { weekday: "long" })} · ${fmtD(t, { day: "numeric", month: "short" })}</span>
+    <span class="pc" style="color:${col(r.p)}">${Math.round(100 * r.p)}%</span>
+    <span class="track"><i style="left:${100 * r.lo}%;width:${100 * (r.hi - r.lo)}%;background:${col(r.p)}"></i><b style="left:${100 * r.p}%"></b></span>
+    <span class="rng">${Math.round(100 * r.lo)}–${Math.round(100 * r.hi)} % · water ≈ ${num(r.h50)} m</span>
+    <span class="vd" style="color:${col(r.p)}">${verdict(r.p)}</span>
+    <span class="rel">${i <= 2 ? "best skill" : i <= 6 ? "weaker" : "not reliable"}</span></button>`;
+};
+$("w1").innerHTML = fc.slice(0, 7).map((r, i) => card(r, i)).join("");
+$("w2").innerHTML = fc.slice(7, 14).map((r, i) => card(r, i + 7)).join("");
+if (fc.length <= 7) $("w2").previousElementSibling.remove();
+function select(i) {
+  daysBox.querySelectorAll(".day").forEach((b, j) => b.setAttribute("aria-pressed", j === i));
+  setWater(fc[i]);
+}
+daysBox.addEventListener("click", e => { const b = e.target.closest(".day"); if (b) select(+b.dataset.i); });
+daysBox.addEventListener("keydown", e => {
+  const b = e.target.closest(".day"); if (!b) return;
+  const i = +b.dataset.i, n = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : null;
+  if (n != null && n >= 0 && n < fc.length) { e.preventDefault(); $("day" + n).focus(); select(n); }
+});
+select(0);
+
+/* ------------------------------------------------ siphon chart */
+{
+  const all = [...past, ...fc].map(r => ({ ...r, x: day(r.d) }));
+  const P = past.map(r => ({ ...r, x: day(r.d) })), F = fc.map(r => ({ ...r, x: day(r.d) }));
+  const join = P.length ? [P[P.length - 1], ...F] : F;
+  chart($("cSiphon"), {
+    x0: all[0].x - 12 * HOUR, x1: all[all.length - 1].x + 12 * HOUR, y0: 0, y1: 1,
+    ticks: [0, .25, .5, .75, 1], fmt: v => Math.round(v * 100) + "%", fcFrom: todayT - 12 * HOUR, noToday: true,
+    yv: all.flatMap(r => [[r.x, r.lo], [r.x, r.hi]]), yClamp: [0, 1], yMinSpan: 0.1,
+    layers: [
+      area(P.map(r => ({ x: r.x, lo: r.lo, hi: r.hi })), null, "fill:var(--soft);opacity:.14"),
+      area(P.map(r => ({ x: r.x, lo: r.q1, hi: r.q3 })), null, "fill:var(--soft);opacity:.22"),
+      area(join.map(r => ({ x: r.x, lo: r.lo, hi: r.hi })), null, "fill:var(--water-band);opacity:.18"),
+      area(join.map(r => ({ x: r.x, lo: r.q1, hi: r.q3 })), null, "fill:var(--water-band);opacity:.28"),
+      hline(.5, "stroke:var(--soft);stroke-dasharray:2 5"),
+      line(P.map(r => ({ x: r.x, y: r.p })), "stroke:var(--soft);stroke-width:2.5"),
+      line(join.map(r => ({ x: r.x, y: r.p })), "stroke:var(--water);stroke-width:3"),
+      dots(F.map(r => ({ x: r.x, y: r.p, p: r.p })), 6, p => col(p.p)),
+      label(todayT - 0.8 * DAY, "Estimated", "end"),
+      label(todayT - 0.2 * DAY, "Forecast"),
+      ...(F.length > 7 ? [S => { const x = S.X(F[7].x - 12 * HOUR); el("line", { x1: x, x2: x, y1: S.m.t, y2: S.H - S.m.b, style: "stroke:var(--soft);stroke-dasharray:2 4" }, S.svg); }, label(F[7].x - 0.3 * DAY, "Week 2: unreliable")] : []),
+    ],
+    hover: all.map(r => r.x),
+    tip: t => {
+      const r = all.find(a => a.x === t); if (!r) return null;
+      const out = [dShort(t), `Open: ${pct(r.p)} (${verdict(r.p).toLowerCase()})`, `80 % band: ${pct(r.lo)}–${pct(r.hi)}`];
+      if (r.models) out.push("By weather model: " + Object.entries(r.models).map(([k, v]) => `${k.split("_")[0].toUpperCase()} ${Math.round(100 * v)}`).join(", "));
+      else out.push("Estimated from observed weather and river");
+      return out;
+    },
+  });
+}
+
+/* ------------------------------------------------ water height */
+{
+  const P = past.map(r => ({ ...r, x: day(r.d) })), F = fc.map(r => ({ ...r, x: day(r.d) }));
+  const all = [...P, ...F];
+  const join = P.length ? [P[P.length - 1], ...F] : F;
+  const ov = D.siphon.overflow;
+  chart($("cHeight"), {
+    x0: all[0].x - 12 * HOUR, x1: all[all.length - 1].x + 12 * HOUR, y0: 0, y1: 9,
+    ticks: [0, 2, 4, 6, 8], fmt: v => v + " m", fcFrom: todayT - 12 * HOUR,
+    yv: all.flatMap(r => [[r.x, r.hlo], [r.x, r.hhi]]), yClamp: [0, 9], yMinSpan: 1,
+    layers: [
+      area(P.map(r => ({ x: r.x, lo: r.hlo, hi: r.hhi })), null, "fill:var(--soft);opacity:.14"),
+      area(P.map(r => ({ x: r.x, lo: r.h25, hi: r.h75 })), null, "fill:var(--soft);opacity:.22"),
+      area(join.map(r => ({ x: r.x, lo: r.hlo, hi: r.hhi })), null, "fill:var(--water-band);opacity:.18"),
+      area(join.map(r => ({ x: r.x, lo: r.h25, hi: r.h75 })), null, "fill:var(--water-band);opacity:.3"),
+      hline(1.1, "stroke:var(--closed);stroke-width:1.5", { text: "1.10 m passage roof", style: "fill:var(--closed)" }),
+      hline(ov, "stroke:var(--soft);stroke-width:1.5;stroke-dasharray:6 4", { text: `${ov} m overflow: the highest the water can rise` }),
+      line(P.map(r => ({ x: r.x, y: r.h50 })), "stroke:var(--soft);stroke-width:2.5"),
+      line(join.map(r => ({ x: r.x, y: r.h50 })), "stroke:var(--water);stroke-width:3"),
+    ],
+    hover: all.map(r => r.x),
+    tip: t => {
+      const r = all.find(a => a.x === t); if (!r) return null;
+      return [dShort(t), `Median: ${num(r.h50)} m`, `Likely range (5–95 %): ${num(r.hlo)}–${num(r.hhi)} m`, `Chance it is nearly full (≥ 7.5 m): ${pct(r.pFull)}`];
+    },
+  });
+  const rec = D.siphon.record.map(r => ({ ...r, x: day(r.d) }));
+  const recPts = [];
+  rec.forEach((r, i) => { if (i && r.x - rec[i - 1].x > 1.5 * DAY) recPts.push({ x: r.x - DAY, y: null }); recPts.push({ x: r.x, y: r.h }); });
+  chart($("cRecord"), {
+    x0: rec[0].x - DAY, x1: rec[rec.length - 1].x + DAY, y0: -0.3, y1: 9, ticks: [0, 2, 4, 6, 8], fmt: v => v + " m",
+    yv: rec.map(r => [r.x, r.h]), yClamp: [-0.3, 9], yMinSpan: 1,
+    noToday: true, noNow: true,
+    layers: [
+      area(rec.map(r => ({ x: r.x, lo: Math.max(r.h, 1.1), hi: 1.1 })), null, "fill:var(--closed);opacity:.12"),
+      hline(1.1, "stroke:var(--closed);stroke-width:1.5", { text: "1.10 m: closed above", style: "fill:var(--closed)" }),
+      hline(ov, "stroke:var(--soft);stroke-width:1.5;stroke-dasharray:6 4", { text: `${ov} m overflow` }),
+      line(recPts, "stroke:var(--water);stroke-width:1.8"),
+    ],
+    hover: rec.map(r => r.x),
+    tip: t => { const r = rec.find(a => a.x === t); return r ? [fmtD(t, { weekday: "short", day: "numeric", month: "short", year: "numeric" }), `Highest level: ${num(r.h)} m`, r.h > 1.1 ? "Siphon closed" : "Siphon open"] : null; },
+  });
+}
+
+/* ------------------------------------------------ by month */
+if (D.months) {
+  const box = $("cMonths"), svg = box.querySelector("svg"), tip = box.querySelector(".tip");
+  const MO = D.months, cur = new Date(D.today).getMonth() + 1;
+  const name = (m, f) => new Date(Date.UTC(2001, m - 1, 15)).toLocaleDateString("en-GB", { month: f, timeZone: "UTC" });
+  function draw() {
+    const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+    svg.replaceChildren(); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const m = { l: 46, r: 14, t: 14, b: 28 }, cw = (W - m.l - m.r) / 12;
+    const Y = v => H - m.b - v * (H - m.t - m.b), X = i => m.l + (i + .5) * cw;
+    for (const v of [0, .25, .5, .75, 1]) {
+      el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: "grid", style: v === .5 ? "stroke-dasharray:2 5;stroke:var(--soft)" : "" }, svg);
+      el("text", { x: m.l - 7, y: Y(v) + 4, class: "ax", "text-anchor": "end" }, svg).textContent = Math.round(100 * v) + "%";
+    }
+    MO.forEach((r, i) => {
+      const x = X(i), bw = Math.min(34, cw * .62);
+      if (r.m === cur) el("rect", { x: x - cw / 2, y: m.t, width: cw, height: H - m.t - m.b, class: "fcbg" }, svg);
+      el("rect", { x: x - bw / 2, y: Y(r.p), width: bw, height: Y(0) - Y(r.p), rx: 3, style: `fill:${col(r.p)};opacity:.55` }, svg);
+      el("line", { x1: x, x2: x, y1: Y(r.lo), y2: Y(r.hi), style: "stroke:var(--ink);stroke-width:1.5;opacity:.55" }, svg);
+      for (const v of [r.lo, r.hi]) el("line", { x1: x - 5, x2: x + 5, y1: Y(v), y2: Y(v), style: "stroke:var(--ink);stroke-width:1.5;opacity:.55" }, svg);
+      if (r.meas != null) el("circle", { cx: x, cy: Y(r.meas), r: 5, style: "fill:var(--bg);stroke:var(--ink);stroke-width:2" }, svg);
+      el("text", { x, y: H - 8, class: "axd", "text-anchor": "middle", style: r.m === cur ? "font-weight:700;fill:var(--ink)" : "" }, svg).textContent = name(r.m, cw < 34 ? "narrow" : "short");
+    });
+    svg.onpointermove = e => {
+      const i = Math.floor((e.clientX - svg.getBoundingClientRect().left - m.l) / cw);
+      const r = MO[i]; if (!r) { tip.style.display = "none"; return; }
+      tip.replaceChildren(...[name(r.m, "long"), `Average: ${pct(r.p)} of days open`, `Wet year to dry year: ${pct(r.lo)}–${pct(r.hi)}`,
+        r.meas != null ? `Measured 2012–13: ${pct(r.meas)} (${r.n} days)` : "Not measured in 2012–13"].map(t => { const d = document.createElement("div"); d.textContent = t; return d; }));
+      tip.style.display = "block";
+      const x = X(i), left = x + 14 + tip.offsetWidth > W ? x - 14 - tip.offsetWidth : x + 14;
+      tip.style.left = Math.max(0, left) + "px"; tip.style.top = (svg.offsetTop + 8) + "px";
+    };
+    svg.onpointerleave = () => { tip.style.display = "none"; };
+  }
+  new ResizeObserver(draw).observe(svg);
+  const best = MO.reduce((a, b) => b.p > a.p ? b : a), worst = MO.reduce((a, b) => b.p < a.p ? b : a);
+  $("monthsNote").textContent = `Best months: July to September (around ${pct(best.p)} of days open). Worst: ${name(worst.m, "long")} (${pct(worst.p)}), when the snow melts. ` +
+    `The bars come from running the model on the observed weather and river of every day since 2000. They describe the past; this year can be different. ` +
+    `The whiskers show how much this changes from one year to the next. The circles are the measured 2012–13 values; October wasn't recorded. ` +
+    `${name(cur, "long")} is shaded.`;
+}
+
+/* ------------------------------------------------ weather */
+{
+  const W = D.weather;
+  const wp = W.past.map(r => ({ ...r, x: day(r.d) })), wf = W.fc.map(r => ({ ...r, x: day(r.d) }));
+  const x0 = wp[0].x - 12 * HOUR, x1 = wf[wf.length - 1].x + 12 * HOUR;
+  const span = { xMin: x0, pastDays: W => W < 560 ? 12 : W < 900 ? 21 : 31 };
+  const last7 = wp.slice(-7).reduce((s, r) => s + (r.rain || 0), 0);
+  const depth = wp[wp.length - 1].depth;
+  const next = wf.slice(0, 7).reduce((s, r) => s + (r.rain.p50 || 0), 0);
+  const wet = wf.reduce((a, b) => (b.rain.p90 > a.rain.p90 ? b : a), wf[0]);
+  $("wFigs").innerHTML = [
+    [`${Math.round(last7)}<small>mm</small>`, "rain and snow, last 7 days"],
+    [`${Math.round(depth)}<small>cm</small>`, "snow on the ground"],
+    [`${Math.round(next)}<small>mm</small>`, "next 7 days, sum of daily medians"],
+    [`${Math.round(wet.rain.p90)}<small>mm</small>`, `wettest 1-in-10 scenario: ${dShort(wet.x)}`],
+  ].map(([v, k]) => `<div class="fig"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+
+  const rmax = Math.max(10, ...wp.map(r => r.rain || 0), ...wf.map(r => r.rain.p90 || 0));
+  const step = rmax > 60 ? 20 : rmax > 30 ? 10 : 5;
+  const rtop = Math.ceil(rmax / step) * step;
+  const ticks = Array.from({ length: rtop / step + 1 }, (_, i) => i * step);
+  const barW = S => Math.max(2, (S.X(DAY) - S.X(0)) * .62);
+  chart($("cRain"), {
+    x0, x1, ...span, group: "weather", y0: 0, y1: rtop, ticks, fcFrom: todayT - 12 * HOUR,
+    yv: [...wp.map(r => [r.x, r.rain]), ...wf.map(r => [r.x, r.rain.p90])], yFloor: 0, yMinSpan: 5,
+    layers: [
+      S => wp.forEach(r => { if (r.rain > 0) el("rect", { x: S.X(r.x) - barW(S) / 2, y: S.Y(r.rain), width: barW(S), height: S.Y(0) - S.Y(r.rain), rx: 2, style: "fill:var(--water)" }, S.svg); }),
+      S => wf.forEach(r => {
+        const x = S.X(r.x), w = barW(S);
+        el("rect", { x: x - w / 2, y: S.Y(r.rain.p50), width: w, height: S.Y(0) - S.Y(r.rain.p50), rx: 2, style: "fill:var(--water);opacity:.45" }, S.svg);
+        el("line", { x1: x, x2: x, y1: S.Y(r.rain.p10), y2: S.Y(r.rain.p90), style: "stroke:var(--ink);stroke-width:1.5;opacity:.55" }, S.svg);
+        el("rect", { x: x - 3, y: S.Y(r.rain.p75), width: 6, height: Math.max(1, S.Y(r.rain.p25) - S.Y(r.rain.p75)), style: "fill:var(--ink);opacity:.55" }, S.svg);
+      }),
+    ],
+    hover: [...wp, ...wf].map(r => r.x),
+    tip: t => {
+      const p = wp.find(r => r.x === t);
+      if (p) return [dShort(t), `Rain and snow: ${num(p.rain)} mm`, `of which snowfall: ${num(p.snow)} cm`];
+      const f = wf.find(r => r.x === t); if (!f) return null;
+      return [dShort(t), `Median: ${num(f.rain.p50)} mm`, `10–90 %: ${num(f.rain.p10)}–${num(f.rain.p90)} mm`,
+        `Chance of ≥ 1 mm: ${pct(f.pRain)}, ≥ 10 mm: ${pct(f.pHeavy)}`, `Snowfall median ${num(f.snow)} cm (1 in 10: ${num(f.snowHi)} cm)`];
+    },
+  });
+
+  const hr = W.hourly.map(r => ({ ...r, x: Date.parse(r.t) }));
+  const tv = [...wp.flatMap(r => [r.tmin, r.tmax]), ...hr.flatMap(r => [r.lo, r.hi])].filter(v => v != null);
+  const tlo = Math.floor(Math.min(...tv) / 5) * 5, thi = Math.ceil(Math.max(...tv) / 5) * 5;
+  const tt = []; for (let v = tlo; v <= thi; v += 5) tt.push(v);
+  chart($("cTemp"), {
+    x0, x1, ...span, group: "weather", y0: tlo, y1: thi, ticks: tt, fmt: v => v + "°", fcFrom: todayT - 12 * HOUR,
+    yv: [...wp.flatMap(r => [[r.x, r.tmin], [r.x, r.tmax]]), ...hr.flatMap(r => [[r.x, r.lo], [r.x, r.hi]])], yMinSpan: 4,
+    layers: [
+      hline(0, "stroke:var(--water);stroke-width:1.5;opacity:.7", { text: "0 °C", style: "fill:var(--water)" }),
+      S => wp.forEach(r => { if (r.tmin != null) el("rect", { x: S.X(r.x) - barW(S) / 2, y: S.Y(r.tmax), width: barW(S), height: Math.max(2, S.Y(r.tmin) - S.Y(r.tmax)), rx: 3, style: "fill:var(--temp);opacity:.45" }, S.svg); }),
+      area(hr.map(r => ({ x: r.x, lo: r.lo, hi: r.hi })), null, "fill:var(--temp);opacity:.2"),
+      area(hr.map(r => ({ x: r.x, lo: r.q1, hi: r.q3 })), null, "fill:var(--temp);opacity:.3"),
+      line(hr.map(r => ({ x: r.x, y: r.md })), "stroke:var(--temp);stroke-width:2.2"),
+    ],
+    hover: [...wp.map(r => r.x), ...hr.map(r => r.x)],
+    tip: t => {
+      const p = wp.find(r => r.x === t);
+      if (p) return [dShort(t), `Min ${num(p.tmin)} °C, max ${num(p.tmax)} °C`];
+      const h = hr.find(r => r.x === t); if (!h) return null;
+      return [`${dShort(t)}, ${fmtD(t, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).split(", ").pop()}`,
+        `Median ${num(h.md)} °C`, `80 % band: ${num(h.lo)} to ${num(h.hi)} °C`];
+    },
+  });
+
+  const sf = (W.snowFc || []).map(r => ({ ...r, x: day(r.d) }));
+  const lastD = wp[wp.length - 1];
+  const sjoin = sf.length ? [{ x: lastD.x, lo: lastD.depth, q1: lastD.depth, md: lastD.depth, q3: lastD.depth, hi: lastD.depth }, ...sf] : [];
+  const dmax = Math.max(20, ...wp.map(r => r.depth || 0), ...sf.map(r => r.hi || 0));
+  const dstep = dmax > 100 ? 50 : dmax > 40 ? 20 : 10;
+  const dtop = Math.ceil(dmax / dstep) * dstep;
+  chart($("cSnow"), {
+    x0, x1, ...span, group: "weather", y0: 0, y1: dtop, ticks: Array.from({ length: dtop / dstep + 1 }, (_, i) => i * dstep), fcFrom: todayT - 12 * HOUR,
+    yv: [...wp.flatMap(r => [[r.x, r.depth], [r.x, r.snow]]), ...sf.map(r => [r.x, r.hi]), ...wf.map(r => [r.x, r.snowHi])], yFloor: 0, yMinSpan: 10,
+    layers: [
+      area(wp.map(r => ({ x: r.x, lo: 0, hi: r.depth || 0 })), null, "fill:var(--snow);opacity:.3"),
+      area(sjoin.map(r => ({ x: r.x, lo: r.lo, hi: r.hi })), null, "fill:var(--snow);opacity:.22"),
+      area(sjoin.map(r => ({ x: r.x, lo: r.q1, hi: r.q3 })), null, "fill:var(--snow);opacity:.35"),
+      S => wp.forEach(r => { if (r.snow > 0) el("rect", { x: S.X(r.x) - barW(S) / 2, y: S.Y(r.snow), width: barW(S), height: S.Y(0) - S.Y(r.snow), rx: 2, style: "fill:var(--water);opacity:.55" }, S.svg); }),
+      S => wf.forEach(r => {
+        if (!(r.snow > 0)) return;
+        const x = S.X(r.x), w = barW(S);
+        el("rect", { x: x - w / 2, y: S.Y(r.snow), width: w, height: S.Y(0) - S.Y(r.snow), rx: 2, style: "fill:var(--water);opacity:.3" }, S.svg);
+        if (r.snowHi > r.snow) el("line", { x1: x, x2: x, y1: S.Y(r.snow), y2: S.Y(r.snowHi), style: "stroke:var(--water);stroke-width:1.5;opacity:.6" }, S.svg);
+      }),
+      line(wp.map(r => ({ x: r.x, y: r.depth })), "stroke:var(--snow);stroke-width:2.4"),
+      line(sjoin.map(r => ({ x: r.x, y: r.md })), "stroke:var(--snow);stroke-width:2.4;stroke-dasharray:6 4"),
+    ],
+    hover: [...wp.map(r => r.x), ...wf.map(r => r.x)],
+    tip: t => {
+      const p = wp.find(r => r.x === t);
+      if (p) return [dShort(t), `Snow depth ${Math.round(p.depth)} cm`, `New snow ${num(p.snow)} cm`];
+      const s1 = sf.find(r => r.x === t), f = wf.find(r => r.x === t);
+      if (!s1 && !f) return null;
+      const out = [dShort(t)];
+      if (s1) out.push(`Snow depth: median ${Math.round(s1.md)} cm (80 %: ${Math.round(s1.lo)}–${Math.round(s1.hi)})`);
+      if (f) out.push(`New snow: median ${num(f.snow)} cm (1 in 10: ${num(f.snowHi)} cm)`);
+      return out;
+    },
+  });
+}
+
+/* ------------------------------------------------ river */
+{
+  const R = D.river;
+  const rp = R.past.map(r => ({ ...r, x: day(r.d) })), rf = R.fc.map(r => ({ ...r, x: day(r.d) }));
+  const cl = R.clim.map(r => ({ ...r, x: day(r.d) }));
+  const lastP = rp[rp.length - 1];
+  const join = [{ x: lastP.x, p10: lastP.q, p25: lastP.q, p50: lastP.q, p75: lastP.q, p90: lastP.q }, ...rf];
+  const vals = [...rp.map(r => r.q), ...rf.map(r => r.p90), ...cl.map(r => r.p90)].filter(v => v != null);
+  const ticksAll = [1, 2, 5, 10, 20, 50, 100, 200];
+  const y0 = Math.max(1, Math.min(...vals, D.cutoff) * .8), y1 = Math.max(...vals) * 1.15;
+  const in3 = rf[Math.min(3, rf.length - 1)];
+  const nextBelow = rf.find(r => r.pBelow >= .5);
+  $("rFigs").innerHTML = [
+    [`${num(lastP.q)}<small>m³/s</small>`, `measured ${dShort(lastP.x)}`],
+    [`${D.cutoff}<small>m³/s</small>`, "siphon mark"],
+    [`${num(in3.p50)}<small>m³/s</small>`, `expected ${dShort(in3.x)} (80 %: ${num(in3.p10)}–${num(in3.p90)})`],
+    [nextBelow ? dShort(nextBelow.x) : "not this week", "first day more likely below the mark than above"],
+  ].map(([v, k]) => `<div class="fig"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+  chart($("cRiver"), {
+    x0: rp[0].x - 12 * HOUR, xMin: rp[0].x - 12 * HOUR, pastDays: W => W < 560 ? 21 : W < 900 ? 35 : 60,
+    x1: rf[rf.length - 1].x + 12 * HOUR, y0, y1, log: true,
+    yv: [...rp.map(r => [r.x, r.q]), ...rf.flatMap(r => [[r.x, r.p10], [r.x, r.p90]]), ...cl.flatMap(r => [[r.x, r.p10], [r.x, r.p90]])], yClamp: [0.1, 1000],
+    ticks: ticksAll.filter(v => v >= y0 && v <= y1), fmt: v => v, fcFrom: todayT - 12 * HOUR,
+    layers: [
+      area(cl.map(r => ({ x: r.x, lo: r.p10, hi: r.p90 })), null, "fill:var(--clim);opacity:.28"),
+      line(cl.map(r => ({ x: r.x, y: r.p50 })), "stroke:var(--clim);stroke-width:1.5;stroke-dasharray:4 4"),
+      area(join.map(r => ({ x: r.x, lo: r.p10, hi: r.p90 })), null, "fill:var(--water-band);opacity:.2"),
+      area(join.map(r => ({ x: r.x, lo: r.p25, hi: r.p75 })), null, "fill:var(--water-band);opacity:.32"),
+      hline(D.cutoff, "stroke:var(--closed);stroke-width:2", { text: `${D.cutoff} m³/s siphon mark`, style: "fill:var(--closed)" }),
+      line(join.map(r => ({ x: r.x, y: r.p50 })), "stroke:var(--water);stroke-width:2.5;stroke-dasharray:6 4"),
+      line(rp.map(r => ({ x: r.x, y: r.q })), "stroke:var(--water);stroke-width:2.5"),
+    ],
+    hover: [...rp, ...rf].map(r => r.x),
+    tip: t => {
+      const c = cl.find(r => r.x === t), normal = c ? `Normal for the date: ${num(c.p50)} m³/s (${num(c.p10)}–${num(c.p90)})` : null;
+      const p = rp.find(r => r.x === t);
+      if (p) return [dShort(t), `Measured: ${num(p.q)} m³/s`, normal].filter(Boolean);
+      const f = rf.find(r => r.x === t); if (!f) return null;
+      return [dShort(t), `Median: ${num(f.p50)} m³/s`, `80 % band: ${num(f.p10)}–${num(f.p90)} m³/s`, `Chance below ${D.cutoff} m³/s: ${pct(f.pBelow)}`, normal].filter(Boolean);
+    },
+  });
+}
+
+/* ------------------------------------------------ honest quality box */
+const Q = D.quality;
+if (Q) {
+  const P = n => Math.round(100 * n), H = h => Q.by_horizon.find(r => r.h === h);
+  const inX = f => f > 0 ? `1 in ${Math.max(2, Math.round(1 / f))}` : "none";
+  const h1 = H(1), go = (h1.go || []).find(g => g.thr === 0.8);
+  const wk2 = Q.by_horizon.filter(r => r.h >= 7 && r.no_fc), wk2acc = wk2.reduce((a, r) => a + r.no_fc.acc, 0) / Math.max(wk2.length, 1);
+  const tiles = [
+    [`${P(h1.perfect.acc)}%`, `of days right <strong>at best</strong>: for tomorrow, with a perfect weather forecast (plausible range ${P(h1.perfect.lo)}–${P(h1.perfect.hi)} %). Real forecasts do worse.`],
+    [`${P(Q.month_guess)}%`, `right by simply <strong>guessing from the month</strong> (and ${P(Q.always_open)} % by always saying "open"). The model beats the calendar by only about ${P(h1.perfect.acc - Q.month_guess)} points.`],
+    [inX(h1.perfect.missed_closed), `<strong>flooded days are called "open"</strong>. That is the dangerous error.`],
+    go ? [inX(1 - go.really_open), `days with a chance of 80 % or more were actually flooded (${P(go.days_go)} % of days reach 80 %).`] : null,
+  ].filter(Boolean);
+  $("qgrid").innerHTML = tiles.map(([v, k]) => `<div class="qt"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+  $("qfoot").innerHTML = `<strong>Week 2</strong>: about ${P(wk2acc)} % right without a usable weather forecast, below the ${P(Q.month_guess)} % calendar guess. Treat it as noise. ` +
+    `The coloured bands show how much the weather scenarios disagree; they are <strong>not</strong> error bars and are narrower than the real error. ` +
+    `All numbers come from one record (${Q.days} days, ${Q.events} floods), so they are themselves uncertain by about ±5 points. <a href="#trust">Details</a>`;
+}
+
+/* ------------------------------------------------ reliability, footer */
+$("skill").innerHTML = D.skill.map(s => {
+  const a0 = s.acc0 ?? s.acc, lab = s.h === 0 ? "Today" : s.h === 1 ? "Tomorrow" : "+" + s.h + " days";
+  return `<div class="bar"><span>${lab}</span><span class="t"><i style="width:${100 * a0}%;opacity:.35"></i><i style="left:${100 * a0}%;width:${100 * Math.max(0, s.acc - a0)}%"></i></span><b>${Math.round(100 * a0)}–${Math.round(100 * s.acc)}%</b></div>`;
+}).join("") + (Q ? [["Month guess", Q.month_guess], ['"Always open"', Q.always_open]].map(([l, a]) =>
+  `<div class="bar ref"><span>${l}</span><span class="t"><i style="width:${100 * a}%"></i></span><b>${Math.round(100 * a)}%</b></div>`).join("") : "");
+{
+  const hs = D.siphon.heightSkill || [];
+  const a = hs.find(r => r.h === 1), b = hs.find(r => r.h === 6);
+  if (a) $("hskill").textContent = `Water level: the median forecast was off by ${num(a.mae)} m on average for tomorrow and ${num(b ? b.mae : a.mae)} m six days ahead (guessing the typical level: ${num(a.maeClim)} m). The 5–95 % band (on average ${num(a.width ?? 0)} m wide, so it says little) contained the measured level on ${Math.round(100 * a.cover)} % of days. Same check as above: perfect weather, each month predicted from the others.`;
+}
+$("foot").textContent = `Forecast issued ${D.issued} (Paris time). Weather archive up to ${D.archiveUntil}, river flow up to ${D.flowUntil}, models trained on data up to ${D.trainedOn}. Ensemble: ` +
+  Object.entries(D.modelCounts).map(([k, v]) => `${k} ${v}`).join(", ") + ` members; ${D.nBoot} model variants.`;
+}
+}
+</script>
+</body>
+</html>
