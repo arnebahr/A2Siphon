@@ -38,8 +38,6 @@ a{color:inherit}
 #meta{font-size:14px;color:var(--cave-soft)}
 #fresh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:14px;color:var(--cave-soft);margin:6px 0 0}
 #fresh.stale #age{color:#ffb4a8;font-weight:600}
-#reload{font:600 14px Barlow,system-ui,sans-serif;color:var(--cave-ink);background:transparent;border:1px solid currentColor;border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer}
-#reload:focus-visible{outline:2px solid var(--cave-ink);outline-offset:2px}
 #xsec{width:100%;height:auto;display:block}
 #xsec text{font:500 14px Barlow,system-ui,sans-serif;fill:var(--cave-soft)}
 #xsec .big{font:700 22px "Barlow Semi Condensed",system-ui,sans-serif;fill:#fff;paint-order:stroke;stroke:#0b1e25;stroke-width:5px}
@@ -137,7 +135,7 @@ footer p{max-width:none}
     <h1 id="headline">Siphon forecast</h1>
     <p id="sub">Loading the forecast…</p>
     <p id="meta"></p>
-    <p id="fresh"><span id="age"></span><button id="reload" type="button">Load newest forecast</button></p>
+    <p id="fresh"><span id="age"></span></p>
     <div class="qbox" id="qbox" aria-labelledby="qh">
      <h2 id="qh">How good is this forecast? <span>Only moderately.</span></h2>
      <p class="ql">Checked against 15 months of measured siphon levels. If these numbers look unimpressive, that's because they are.</p>
@@ -505,7 +503,6 @@ const lastQ = D.river.past[D.river.past.length - 1];
     ? `This forecast is ${ago} old: the automatic update seems to have failed.`
     : `Updated ${ago} ago. A new forecast comes every 3 hours; the next one around ${hm(next)} (Paris time), sometimes up to an hour late.`;
   if (h > 7) $("fresh").classList.add("stale");
-  $("reload").addEventListener("click", () => location.reload());
 }
 $("meta").textContent = `Forecast issued ${D.issued} (Paris time) · Fier yesterday ${num(lastQ.q)} m³/s, siphon mark ${D.cutoff} m³/s · ${D.members} weather scenarios`;
 
