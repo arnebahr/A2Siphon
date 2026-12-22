@@ -10,8 +10,8 @@ and week two is barely better than that guess. The page explains the numbers.
 
 ## How it updates
 
-A GitHub Actions workflow ([.github/workflows/update.yml](.github/workflows/update.yml)) runs twice a day
-(06:30 and 18:30 UTC). It downloads the latest weather ensemble (ECMWF, ICON, GFS, GEM via Open-Meteo) and the
+A GitHub Actions workflow ([.github/workflows/update.yml](.github/workflows/update.yml)) runs every three hours
+(00:17, 03:17, … UTC; GitHub often starts scheduled runs late). It downloads the latest weather ensemble (ECMWF, ICON, GFS, GEM via Open-Meteo) and the
 Fier flow (Hub'Eau), reruns the model, commits the new `data.js` plus the raw inputs in `update/archive/`, and
 deploys the page. You can also start it by hand under Actions → Update forecast → Run workflow.
 
