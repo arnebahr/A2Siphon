@@ -1,13 +1,12 @@
 name: Update forecast
 
-# Reruns the siphon model on the latest weather ensemble and Fier flow, commits the new data.js
+# Every 3 hours: reruns the siphon model on the latest weather ensemble and Fier flow, commits the new data.js
 # and the run's raw inputs (update/archive/), and deploys the page to GitHub Pages.
 # A push to main (e.g. a change to index.html) only redeploys the page.
 
 on:
   schedule:
-    - cron: "30 6 * * *"    # 06:30 UTC, after the 00 UTC ensemble runs are out
-    - cron: "30 18 * * *"   # 18:30 UTC, after the 12 UTC runs
+    - cron: "15 */3 * * *"  # every 3 hours (00:15, 03:15, ... UTC); the weather models publish new runs every 6-12 h
   workflow_dispatch:
   push:
     branches: [main]
@@ -63,9 +62,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # keep the raw inputs of one run a day (the 06:15 UTC one, which GitHub may start up to ~2 h late), so the repo grows ~0.4 MB/day, not 3 MB
+          if [ "${{ github.event_name }}" = "schedule" ] && ! echo "06 07 08" | grep -qw "$(date -u +%H)"; then
+            git clean -fdq update/archive
+          fi
           git add data.js update/archive
           git commit -m "Forecast $(date +%Y-%m-%d\ %H:%M)" || echo "nothing to commit"
-          git push
+          git pull --rebase -q && git push
 
       - name: Build site
         run: |
