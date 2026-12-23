@@ -43,7 +43,8 @@ RENAME = {"precipitation_sum": "precip", "rain_sum": "rain", "snowfall_sum": "sn
 
 # ---------------------------------------------------------------- data access
 def get_json(url: str, params: dict, tries: int = 6):
-    """GET JSON; waits and retries when the free API rate-limits (HTTP 429)."""
+    """GET JSON; waits and retries when the free API rate-limits (HTTP 429), on server errors (5xx)
+    and on network trouble (timeouts, refused or reset connections)."""
     import time
     import urllib.error
     for i in range(tries):
@@ -51,7 +52,11 @@ def get_json(url: str, params: dict, tries: int = 6):
             with urllib.request.urlopen(url + "?" + urllib.parse.urlencode(params), timeout=180) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
-            if e.code != 429 or i == tries - 1:
+            if (e.code != 429 and e.code < 500) or i == tries - 1:
+                raise
+            time.sleep(30 * (i + 1))
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if i == tries - 1:
                 raise
             time.sleep(30 * (i + 1))
 
@@ -78,6 +83,24 @@ def hubeau_flow(start: str, end: str | None = None) -> pd.Series:
     rows = get_json("https://hubeau.eaufrance.fr/api/v2/hydrometrie/obs_elab", params)["data"]
     s = pd.Series({pd.Timestamp(r["date_obs_elab"]): r["resultat_obs_elab"] for r in rows}, name="flow", dtype=float)
     return (s / 1000).sort_index()
+
+
+def hubeau_flow_realtime(start: str) -> pd.Series:
+    """Provisional daily mean flow (m³/s) from Hub'Eau's real-time readings (every 5 min, kept about a month).
+
+    The daily means (obs_elab) for a day appear only the next morning (~05:45 UTC) or later, so runs after midnight
+    would lack yesterday's flow. Only days covered by readings for at least 20 h are returned.
+    """
+    rows = get_json("https://hubeau.eaufrance.fr/api/v2/hydrometrie/observations_tr",
+                    dict(code_entite=STATION, grandeur_hydro="Q", date_debut_obs=start, size=20000, sort="asc",
+                         fields="date_obs,resultat_obs"))["data"]
+    if not rows:
+        return pd.Series(dtype=float, name="flow")
+    s = pd.Series({pd.Timestamp(r["date_obs"]).tz_convert("UTC").tz_localize(None): r["resultat_obs"] for r in rows},
+                  dtype=float).sort_index()
+    hourly = s.resample("h").mean()
+    covered = hourly.notna().resample("D").sum() >= 20
+    return (hourly.resample("D").mean()[covered] / 1000).rename("flow")
 
 
 def load_history(refresh: bool = False) -> pd.DataFrame:
@@ -357,7 +380,19 @@ def recent_history(days: int = 31) -> pd.DataFrame:
         delta = fc["snowdepth"].reindex(w.index[later]) - fc["snowdepth"].get(last, np.nan)
         w.loc[later, "snowdepth"] = (arch.loc[last, "snowdepth"] + delta).clip(lower=0).to_numpy()
     f = hubeau_flow((start - pd.Timedelta(days=10)).strftime("%Y-%m-%d"))
+    # Days up to yesterday without a published daily mean yet: use the mean of the real-time readings.
+    want = pd.date_range(f.index.max() + pd.Timedelta(days=1) if len(f) else start, today - pd.Timedelta(days=1))
+    provisional = []
+    if len(want):
+        try:
+            rt = hubeau_flow_realtime(want[0].strftime("%Y-%m-%d"))
+            fill = rt.reindex(want).dropna()
+            f = pd.concat([f, fill]).sort_index()
+            provisional = [str(d.date()) for d in fill.index]
+        except Exception as e:                                # keep going; the check below reports the gap
+            print(f"real-time Fier readings unavailable: {e}")
     out = w.join(f.reindex(w.index))
+    out.attrs["flow_provisional"] = provisional
     out.attrs["archive_until"] = str(arch.index.max().date()) if len(arch) else None
     return out
 

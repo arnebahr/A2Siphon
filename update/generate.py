@@ -38,7 +38,13 @@ def main(refresh: bool):
     days = sorted({d for fc in members.values() for d in fc.index if d >= today})[:14]
 
     print("siphon ...")
+    if hist.attrs.get("flow_provisional"):
+        print("Fier from real-time readings (daily mean not yet published):", ", ".join(hist.attrs["flow_provisional"]))
     pred = M.predict(trained, hist, members)
+    if pred.empty:
+        last = hist["flow"].dropna().index.max()
+        raise SystemExit(f"No forecast: inputs for {today.date()} are incomplete "
+                         f"(Fier flow known up to {last.date() if pd.notna(last) else 'never'}).")
     pred["date"] = pd.to_datetime(pred["date"])
     past_rows = M.hindcast(trained, hist, days=14)
     print("water height ...")
@@ -119,7 +125,7 @@ def main(refresh: bool):
     data = dict(
         issued=datetime.now(ZoneInfo("Europe/Paris")).strftime("%Y-%m-%d %H:%M"),
         today=ds(today), cutoff=M.SIPHON_CUTOFF, siphonHeight=M.SIPHON_HEIGHT,
-        archiveUntil=hist.attrs.get("archive_until"), flowUntil=ds(rp.index.max()),
+        archiveUntil=hist.attrs.get("archive_until"), flowUntil=ds(rp.index.max()), flowProvisional=hist.attrs.get("flow_provisional", []),
         members=len(members), modelCounts=counts, nBoot=N_BOOT, trainedOn=trained["trained_on"],
         skill=[dict(h=int(h), acc=r3(r["accuracy"]), acc0=r3(r.get("accuracy_no_forecast")), auc=r3(r["auc"]),
                     brier=r3(r["brier"])) for h, r in skill.iterrows()],
