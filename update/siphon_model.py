@@ -44,7 +44,7 @@ RENAME = {"precipitation_sum": "precip", "rain_sum": "rain", "snowfall_sum": "sn
 # ---------------------------------------------------------------- data access
 def get_json(url: str, params: dict, tries: int = 6):
     """GET JSON; waits and retries when the free API rate-limits (HTTP 429), on server errors (5xx)
-    and on network trouble (timeouts, refused or reset connections)."""
+    and on network trouble (timeouts, refused or reset connections, empty or cut-off replies)."""
     import time
     import urllib.error
     for i in range(tries):
@@ -55,7 +55,7 @@ def get_json(url: str, params: dict, tries: int = 6):
             if (e.code != 429 and e.code < 500) or i == tries - 1:
                 raise
             time.sleep(30 * (i + 1))
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
+        except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError):
             if i == tries - 1:
                 raise
             time.sleep(30 * (i + 1))
